@@ -133,7 +133,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 const GAP = 1           // 窗格之间真实布局间隙：1px（分隔细线即间隙，底色贴线）
 const DIVIDER = 4       // 分隔条热区宽度：透明覆盖层，细线画在热区中间与两侧内容贴齐
 const BAR_H = 26
-const CHAT_RATIO = 0.45  // 对话窗占整列宽度的比例：占比固定，随窗口大小等比缩放
+const CHAT_RATIO = 0.35  // 对话窗占整列宽度的比例：占比固定，随窗口大小等比缩放
 const PERSIST_KEY = 'dsh.worktable.split.v2'
 
 /** 内置内容窗图标 */
