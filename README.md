@@ -38,10 +38,12 @@ const listed = (sid) =>
 
 ## 安装
 
+本仓库：**https://github.com/qiukrkr/dsh-myworktable**
+
 ```bash
 # 从本仓库安装（替换掉插件市场的同名插件）
 dsh plugin --profile desktop remove dsh-worktable
-dsh plugin --profile desktop add "https://github.com/<你的用户名>/dsh-worktable/archive/refs/heads/main.tar.gz"
+dsh plugin --profile desktop add "https://github.com/qiukrkr/dsh-myworktable/archive/refs/heads/main.tar.gz"
 ```
 
 或者用打包产物（推荐，`dsh plugin add` 能直接吃 tgz）：
