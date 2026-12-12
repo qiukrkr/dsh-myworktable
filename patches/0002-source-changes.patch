@@ -1,0 +1,163 @@
+diff -ru --label upstream/src --label fork/src /var/folders/rs/scw794814mb_8clmq7r3ylf40000gn/T//up-src/01_content/src/client/hostTransport.ts ./src/client/hostTransport.ts
+--- upstream/src
++++ fork/src
+@@ -38,7 +38,7 @@
+ /** Keep update instructions on the active profile; Desktop must use its bundled CLI. */
+ export function worktableUpgrade(protocol = typeof location === 'undefined' ? 'http:' : location.protocol) {
+   const desktop = protocol === 'dsh-app:'
+-  const command = 'dsh plugin --profile ' + (desktop ? 'desktop' : 'web') + ' add "https://github.com/Aisland-SJL/dsh-worktable/releases/latest/download/dsh-worktable.tgz"'
++  const command = 'dsh plugin --profile ' + (desktop ? 'desktop' : 'web') + ' add "https://github.com/qiukrkr/dsh-myworktable/releases/latest/download/dsh-worktable.tgz"'
+   const prompt = desktop
+     ? '帮我升级 dsh-worktable。我当前使用官方桌面端：先定位该桌面端自带的 dsh CLI 并准备更新，再提醒我完整退出桌面端。确认退出后使用该 CLI 执行 ' + command + '。不要使用网页端 CLI，不要修改 web profile，不要自动杀进程或重启；完成后提醒我手动重新打开桌面端。'
+     : '帮我升级 dsh-worktable：执行 ' + command + '，完成后提醒我重启 dsh web 并刷新页面'
+diff -ru --label upstream/src --label fork/src /var/folders/rs/scw794814mb_8clmq7r3ylf40000gn/T//up-src/01_content/src/client/index.tsx ./src/client/index.tsx
+--- upstream/src
++++ fork/src
+@@ -30,7 +30,7 @@
+ type DockMode = 'footer' | 'float'
+ 
+ // ── 更新检查（客户端直连 GitHub Releases API，只读 GET；失败静默）──
+-const UPDATE_REPO = 'Aisland-SJL/dsh-worktable'
++const UPDATE_REPO = 'qiukrkr/dsh-myworktable'
+ const { command: UPGRADE_CMD, prompt: UPGRADE_AI, desktop: DESKTOP_HOST } = worktableUpgrade()
+ // 更新提示图标（手绘 SVG，避免 emoji 跨平台渲染差异）
+ const ICON_SYNC = (
+@@ -556,7 +556,7 @@
+       tabs: [{ id: 'c1', title: '控制室', content: { kind: 'builtin', type: 'console' } }],
+       active: 0,
+     }],
+-    chatWidth: { default: 340, min: 280, max: 600 },
++    chatWidth: { default: 340, min: 0, max: 600 },
+     topHeight: { default: 200, min: 120, max: 480 },
+     chatSide: 'right',
+   }
+@@ -651,6 +651,16 @@
+       const order: string[] = Array.isArray(d?.global?.workspaceIds) ? d.global.workspaceIds : []
+       const archived: string[] = Array.isArray(d?.global?.archivedSessionIds) ? d.global.archivedSessionIds : []
+       const table = d?.tables?.workspaces ?? {}
++      // 与宿主会话列表对齐：宿主的工作区视图会隐藏“空白会话”（创建后从未开始一轮的临时会话，
++      // 只保留当前打开的那一条）。绑定列表若照单全收，就会出现“列表里有、左侧界面里找不到”的幽灵条目。
++      // 因此这里只列出宿主也会显示的会话：空白会话仅保留当前的一条，宿主缺摘要（打不开）的会话也不列出。
++      const archivedSet = new Set(archived)
++      const listed = (sid: string): boolean => {
++        if (archivedSet.has(sid) || subKids.has(sid)) return false
++        const s = byId[sid]
++        if (s === undefined) return false
++        return !(s.blank === true && sid !== current)
++      }
+       const accounted = new Set<string>()
+       const groups = order
+         .map((wid: string) => {
+@@ -659,14 +669,12 @@
+           return {
+             title: (table[wid]?.title ?? wid) as string,
+             path: (typeof table[wid]?.path === 'string' ? table[wid].path : '') as string,
+-            sessions: sessIds
+-              .filter((sid) => !archived.includes(sid) && !subKids.has(sid))
+-              .map(mk),
++            sessions: sessIds.filter(listed).map(mk),
+           }
+         })
+         .filter((g) => g.sessions.length > 0)
+       const allIds: string[] = Array.isArray(snap?.ids) ? snap.ids : []
+-      const ungrouped = allIds.filter((sid) => !accounted.has(sid) && !archived.includes(sid) && !subKids.has(sid))
++      const ungrouped = allIds.filter((sid) => !accounted.has(sid) && listed(sid))
+       const withUngrouped = ungrouped.length > 0
+         ? [{ title: '未分组', sessions: ungrouped.map(mk) }, ...groups]
+         : groups
+@@ -674,7 +682,8 @@
+     } catch {}
+     // 回退：平铺（排除子代理）
+     const ids: string[] = Array.isArray(snap?.ids) ? snap.ids : []
+-    return { groups: [{ title: '', sessions: ids.filter((x) => !subKids.has(x)).map(mk) }], current }
++    // 工作区路由不可用时仍要遵守同一可见性规则，避免把空白会话当成可绑定的对话。
++    return { groups: [{ title: '', sessions: ids.filter((x) => !subKids.has(x) && !(byId[x]?.blank === true && x !== current)).map(mk) }], current }
+   } catch { return { groups: [], current: '' } }
+ }
+ 
+diff -ru --label upstream/src --label fork/src /var/folders/rs/scw794814mb_8clmq7r3ylf40000gn/T//up-src/01_content/src/client/split.tsx ./src/client/split.tsx
+--- upstream/src
++++ fork/src
+@@ -790,6 +790,10 @@
+     if (!root) return false
+     const { header, viewArea } = resolveAnchor(root)
+     this.spec = { ...spec, chatSide: spec.chatSide === 'left' ? 'left' : 'right' }
++    // 控制室：允许把对话窗收成 0 宽，让工作区占满右侧；其他布局不受影响。
++    if (spec.id === 'wt-console' && spec.chatWidth && spec.chatWidth.min > 0) {
++      this.spec = { ...this.spec, chatWidth: { ...this.spec.chatWidth, min: 0 } }
++    }
+     // 向后兼容归一化：单内容声明 → 一个标签页
+     const normalize = (p: SplitPane): SplitPane => {
+       if (p.tabs && p.tabs.length > 0) return p
+@@ -828,18 +832,20 @@
+     // 存档 sanitize：chatW 等尺寸按本布局规格钳制（防老版本/脏存值越界，如 1067 > max 600）
+     if (this.geom) {
+       const minContent = main.reduce((a: number, p: SplitPane) => a + p.min, 0) + Math.max(0, main.length - 1) * GAP
+-      const hi = Math.max(spec.chatWidth.min, (this.geom.right - this.geom.left) - minContent)
+-      this.chatW = clamp(Math.round(this.chatW), spec.chatWidth.min, hi)
++      const hi = Math.max(this.spec.chatWidth.min, (this.geom.right - this.geom.left) - minContent)
++      this.chatW = clamp(Math.round(this.chatW), this.spec.chatWidth.min, hi)
+     }
+     // 均衡默认：无存档尺寸时按当前可用空间比例分配，
+     // 不再出现“其余窗全部贴 min、最后一个吃掉全部余量”的悬殊观感。
+     const g0 = this.geom
+     if (g0) {
++      // 控制室默认收起对话窗：每次打开都从收起态开始，需要时点工具栏按钮展开。
++      if (spec.id === 'wt-console') this.chatW = 0
+       const colW0 = g0.right - g0.left
+       const rowH0 = g0.bottom - g0.top
+-      if (!hasChatW) {
+-        const hi = Math.max(spec.chatWidth.min, colW0 - 60)
+-        this.chatW = clamp(Math.round(colW0 * 0.3), spec.chatWidth.min, hi)
++      if (!hasChatW && spec.id !== 'wt-console') {
++        const hi = Math.max(this.spec.chatWidth.min, colW0 - 60)
++        this.chatW = clamp(Math.round(colW0 * 0.3), this.spec.chatWidth.min, hi)
+       }
+       if (left && !hasLeftW) {
+         const lo = spec.leftWidth?.min ?? 160
+@@ -1314,6 +1320,17 @@
+     this.notify()
+   },
+ 
++  /** 控制室专用：把对话窗收成 0 宽（右侧工作区占满），再点一次恢复上一次宽度。 */
++  toggleChatCollapse() {
++    if (!this.spec) return
++    if (this.chatW > 1) {
++      this.chatPrevW = this.chatW
++      this.setChatW(0)
++      return
++    }
++    const back = this.chatPrevW && this.chatPrevW > 1 ? this.chatPrevW : (this.spec.chatWidth?.default ?? 340)
++    this.setChatW(back)
++  },
+   persist() {
+     if (!this.spec) return
+     persistSaved(this.spec.id, { chatW: this.chatW, topH: this.topH, leftW: this.leftW, paneWs: this.paneWs, topWs: this.topWs, leftWs: this.leftWs })
+@@ -3123,6 +3140,15 @@
+             title={T('split.flip')}
+             onClick={() => splitStore.setChatSide(chatLeft ? 'right' : 'left')}
+           >⇄</button>
++        )}
++        {spec.id === 'wt-console' && (
++          <button
++            type="button"
++            className="dsh-wt_splitFlip"
++            title={chatW < 1 ? '显示对话窗' : '隐藏对话窗（工作区占满）'}
++            aria-label={chatW < 1 ? '显示对话窗' : '隐藏对话窗'}
++            onClick={() => splitStore.toggleChatCollapse()}
++          >{chatW < 1 ? '▣' : '▢'}</button>
+         )}
+         <button type="button" className="dsh-wt_splitClose" aria-label="退出分栏（Esc）" onClick={() => splitStore.close()}>✕</button>
+       </div>
+diff -ru --label upstream/src --label fork/src /var/folders/rs/scw794814mb_8clmq7r3ylf40000gn/T//up-src/01_content/src/client/updateCheck.ts ./src/client/updateCheck.ts
+--- upstream/src
++++ fork/src
+@@ -1,7 +1,7 @@
+ /** 更新检查核心（控制室公告页使用；设置面板保留自身实现，后续版本统一去重）。键与设置面板共用。 */
+ declare const __WT_VERSION__: string
+ export const LOCAL_VERSION = typeof __WT_VERSION__ === 'undefined' ? 'dev' : __WT_VERSION__
+-const UPDATE_REPO = 'Aisland-SJL/dsh-worktable'
++const UPDATE_REPO = 'qiukrkr/dsh-myworktable'
+ 
+ export type UpdateStatus = 'idle' | 'checking' | 'uptodate' | 'failed'
+ export type UpdateInfo = { latest: string; notes: string; url: string }
