@@ -133,6 +133,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 const GAP = 1           // 窗格之间真实布局间隙：1px（分隔细线即间隙，底色贴线）
 const DIVIDER = 4       // 分隔条热区宽度：透明覆盖层，细线画在热区中间与两侧内容贴齐
 const BAR_H = 26
+const CHAT_RATIO = 0.45  // 对话窗占整列宽度的比例：占比固定，随窗口大小等比缩放
 const PERSIST_KEY = 'dsh.worktable.split.v2'
 
 /** 内置内容窗图标 */
@@ -875,6 +876,15 @@ export const splitStore: SplitState = {
       const anchor = resolveAnchor(r)
       if (anchor.header !== this.header || anchor.viewArea !== this.viewArea) { this.syncAnchor(); return }
       this.refreshGeom()
+      // 占比固定：窗口变大/变小（含全屏）时，已展开的对话窗按同一比例跟随
+      if (this.chatW > 1 && this.geom) {
+        const colW = this.geom.right - this.geom.left
+        this.chatW = clamp(
+          Math.round(colW * CHAT_RATIO),
+          this.spec.chatWidth.min,
+          Math.max(this.spec.chatWidth.min, colW - 60),
+        )
+      }
       this.applyMargin()
       this.notify()
     })
@@ -1316,7 +1326,7 @@ export const splitStore: SplitState = {
     this.notify()
   },
 
-  /** 控制室专用：把对话窗收成 0 宽（右侧工作区占满），再点一次恢复上一次宽度。 */
+  /** 把对话窗收成 0 宽（右侧工作区占满），再点一次按整列宽度的固定比例拉出。 */
   toggleChatCollapse() {
     if (!this.spec) return
     if (this.chatW > 1) {
@@ -1324,7 +1334,12 @@ export const splitStore: SplitState = {
       this.setChatW(0)
       return
     }
-    const back = this.chatPrevW && this.chatPrevW > 1 ? this.chatPrevW : (this.spec.chatWidth?.default ?? 340)
+    // 按整列宽度的固定比例拉出：不依赖 spec 里可能过期的 default 值（老项目存的是 360）
+    const g = this.geom
+    const colW = g ? g.right - g.left : 0
+    const back = colW > 0
+      ? Math.round(colW * CHAT_RATIO)
+      : (this.chatPrevW && this.chatPrevW > 1 ? this.chatPrevW : (this.spec.chatWidth?.default ?? 720))
     this.setChatW(back)
   },
   persist() {

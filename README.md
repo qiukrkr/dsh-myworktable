@@ -12,7 +12,7 @@
 |---|---|---|
 | 1 | 绑定对话列表按宿主可见性过滤：隐藏非当前打开的空白会话、缺失摘要的会话与空分组 | `src/client/index.tsx` `fetchSessionGroups()` |
 | 2 | 可收起右侧对话窗（最小宽度放到 0），工具栏新增 `▢ / ▣` 按钮 | `src/client/split.tsx` |
-| 3 | **所有布局默认收起**：`open()` 在派生窗格宽度前强制 `chatW = 0`；新建项目对话窗默认宽度 360 → 720（控制室 340 → 680） | `src/client/split.tsx` + `src/client/index.tsx` `buildLayout()` / `buildConsoleSpec()` |
+| 3 | **所有布局默认收起**，且展开宽度按整列宽度的固定比例（`CHAT_RATIO = 0.45`）计算，随窗口/全屏等比缩放 | `src/client/split.tsx` |
 
 ### 1. 为什么过滤空白会话
 
@@ -35,7 +35,7 @@ const listed = (sid: string): boolean => {
 
 所有布局的最小宽度都在 `open()` 时归一到 0，因此收起对任何项目都成立；拖拽或点按钮即可重新拉出。
 
-默认宽度：新建项目的布局 720px（原 360），控制室 680px（原 340）。
+展开后的宽度不再用固定 px，而是 `整列宽 × 0.45`（`CHAT_RATIO`）：1200px 列 → 540px，1600px 列 → 720px。改比例只需动 `src/client/split.tsx` 顶部那个常量，然后 `npm run build`。
 
 ### 3. 默认收起
 
