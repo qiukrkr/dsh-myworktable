@@ -192,7 +192,7 @@ function buildLayout(presetId: string, name: string): LayoutSpec {
     top: top.length > 0 ? top : null,
     main,
     leftWidth: { default: 260, min: 160, max: 480 },
-    chatWidth: { default: 360, min: 240, max: 600 },
+    chatWidth: { default: 720, min: 0, max: 1200 },
     topHeight: { default: (def as any).topHeightDefault ?? 200, min: 120, max: 480 },
     topHeightRatio: (def as any).topHeightRatio ?? 0.35,
     chatSide: 'right',
@@ -556,7 +556,7 @@ function buildConsoleSpec(t: (key: string) => string): LayoutSpec {
       tabs: [{ id: 'c1', title: '控制室', content: { kind: 'builtin', type: 'console' } }],
       active: 0,
     }],
-    chatWidth: { default: 340, min: 0, max: 600 },
+    chatWidth: { default: 680, min: 0, max: 1200 },
     topHeight: { default: 200, min: 120, max: 480 },
     chatSide: 'right',
   }

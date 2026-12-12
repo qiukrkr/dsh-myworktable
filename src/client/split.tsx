@@ -790,8 +790,8 @@ export const splitStore: SplitState = {
     if (!root) return false
     const { header, viewArea } = resolveAnchor(root)
     this.spec = { ...spec, chatSide: spec.chatSide === 'left' ? 'left' : 'right' }
-    // 控制室：允许把对话窗收成 0 宽，让工作区占满右侧；其他布局不受影响。
-    if (spec.id === 'wt-console' && spec.chatWidth && spec.chatWidth.min > 0) {
+    // 所有布局都允许把对话窗收成 0 宽（默认收起），因此统一把最小宽度放到 0。
+    if (spec.chatWidth && spec.chatWidth.min > 0) {
       this.spec = { ...this.spec, chatWidth: { ...this.spec.chatWidth, min: 0 } }
     }
     // 向后兼容归一化：单内容声明 → 一个标签页
@@ -839,14 +839,10 @@ export const splitStore: SplitState = {
     // 不再出现“其余窗全部贴 min、最后一个吃掉全部余量”的悬殊观感。
     const g0 = this.geom
     if (g0) {
-      // 控制室默认收起对话窗：每次打开都从收起态开始，需要时点工具栏按钮展开。
-      if (spec.id === 'wt-console') this.chatW = 0
+      // 所有布局默认收起对话窗：每次打开都从收起态开始，需要时点工具栏按钮展开。
+      this.chatW = 0
       const colW0 = g0.right - g0.left
       const rowH0 = g0.bottom - g0.top
-      if (!hasChatW && spec.id !== 'wt-console') {
-        const hi = Math.max(this.spec.chatWidth.min, colW0 - 60)
-        this.chatW = clamp(Math.round(colW0 * 0.3), this.spec.chatWidth.min, hi)
-      }
       if (left && !hasLeftW) {
         const lo = spec.leftWidth?.min ?? 160
         this.leftW = clamp(Math.round(colW0 * 0.38), lo, Math.max(lo, colW0 - 260))
@@ -3141,15 +3137,13 @@ function WorkspaceLayer(props: { spec: LayoutSpec; geom: Geom | null; chatW: num
             onClick={() => splitStore.setChatSide(chatLeft ? 'right' : 'left')}
           >⇄</button>
         )}
-        {spec.id === 'wt-console' && (
-          <button
-            type="button"
-            className="dsh-wt_splitFlip"
-            title={chatW < 1 ? '显示对话窗' : '隐藏对话窗（工作区占满）'}
-            aria-label={chatW < 1 ? '显示对话窗' : '隐藏对话窗'}
-            onClick={() => splitStore.toggleChatCollapse()}
-          >{chatW < 1 ? '▣' : '▢'}</button>
-        )}
+        <button
+          type="button"
+          className="dsh-wt_splitFlip"
+          title={chatW < 1 ? '显示对话窗' : '隐藏对话窗（工作区占满）'}
+          aria-label={chatW < 1 ? '显示对话窗' : '隐藏对话窗'}
+          onClick={() => splitStore.toggleChatCollapse()}
+        >{chatW < 1 ? '▣' : '▢'}</button>
         <button type="button" className="dsh-wt_splitClose" aria-label="退出分栏（Esc）" onClick={() => splitStore.close()}>✕</button>
       </div>
       {/* 左列整高内容窗 */}

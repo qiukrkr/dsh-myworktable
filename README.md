@@ -11,8 +11,8 @@
 | # | 改动 | 源码位置 |
 |---|---|---|
 | 1 | 绑定对话列表按宿主可见性过滤：隐藏非当前打开的空白会话、缺失摘要的会话与空分组 | `src/client/index.tsx` `fetchSessionGroups()` |
-| 2 | 控制室可收起右侧对话窗（最小宽度 280 → 0，仅 `wt-console`），工具栏新增 `▢ / ▣` 按钮 | `src/client/split.tsx` + `src/client/index.tsx` `buildConsoleSpec()` |
-| 3 | 控制室默认收起：`open()` 在派生窗格宽度前强制 `chatW = 0`，不依赖 localStorage | `src/client/split.tsx` |
+| 2 | 可收起右侧对话窗（最小宽度放到 0），工具栏新增 `▢ / ▣` 按钮 | `src/client/split.tsx` |
+| 3 | **所有布局默认收起**：`open()` 在派生窗格宽度前强制 `chatW = 0`；新建项目对话窗默认宽度 360 → 720（控制室 340 → 680） | `src/client/split.tsx` + `src/client/index.tsx` `buildLayout()` / `buildConsoleSpec()` |
 
 ### 1. 为什么过滤空白会话
 
@@ -33,11 +33,13 @@ const listed = (sid: string): boolean => {
 
 分栏引擎把对话窗当不变量（上游 `split.tsx` 注释：“对话窗恒在右侧”），8 个布局预设都带它。所以这里不是删掉对话窗，而是把它的宽度压到 0：引擎既有几何会在 `chatW = 0` 时算出 `marginLeft = colW`，官方会话视图被推出可视区，内容区拿到 `colW - 0 = colW`。
 
-只对 `wt-console` 放开最小宽度，其他项目布局仍是 240 起。
+所有布局的最小宽度都在 `open()` 时归一到 0，因此收起对任何项目都成立；拖拽或点按钮即可重新拉出。
+
+默认宽度：新建项目的布局 720px（原 360），控制室 680px（原 340）。
 
 ### 3. 默认收起
 
-`open()` 在派生窗格宽度之前强制 `chatW = 0`，并让“无保存宽度”分支跳过控制室，因此**每次进入控制室都是收起态**；点工具栏按钮展开只在本次有效。
+`open()` 在派生窗格宽度之前强制 `chatW = 0`，因此**每次打开任何项目都是收起态**（控制室与普通项目一致）；点工具栏 `▣` 展开只在本次有效。
 
 ## 目录结构
 
