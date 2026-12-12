@@ -70,9 +70,11 @@ npm run check    # 产物语法检查
 # 先卸掉插件市场的同名版本（两者 name 与模块 id 都是 dsh-worktable，不能并存）
 dsh plugin --profile desktop remove dsh-worktable
 
-# 再从本仓库的 Release 安装
-dsh plugin --profile desktop add "https://github.com/qiukrkr/dsh-myworktable/releases/latest/download/dsh-worktable.tgz"
+# 再从本仓库的 Release 安装（用带版本号的地址）
+dsh plugin --profile desktop add "https://github.com/qiukrkr/dsh-myworktable/releases/download/v0.6.3/dsh-worktable.tgz"
 ```
+
+> 升级时务必换版本号：pnpm 按 spec 字符串缓存，`releases/latest/download/...` 这种地址在内容变化后仍然判定为“already up to date”，不会真的重装。
 
 升级上游时用 `patches/0002-source-changes.patch` 对齐新源码，别再对产物打补丁。
 
