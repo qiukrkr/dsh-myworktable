@@ -1,0 +1,4 @@
+# 打包产物走 GitHub Release，不入库
+*.tgz
+node_modules/
+.DS_Store
