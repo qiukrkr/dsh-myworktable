@@ -1,0 +1,121 @@
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -17756,6 +17756,10 @@
+     if (!root) return false;
+     const { header, viewArea } = resolveAnchor(root);
+     this.spec = { ...spec, chatSide: spec.chatSide === "left" ? "left" : "right" };
++    // 控制室：允许把对话窗收成 0 宽，让工作区占满右侧；其他布局不受影响。
++    if (spec.id === CONSOLE_ID && spec.chatWidth && spec.chatWidth.min > 0) {
++      this.spec = { ...this.spec, chatWidth: { ...this.spec.chatWidth, min: 0 } };
++    }
+     const normalize2 = (p) => {
+       if (p.tabs && p.tabs.length > 0) return p;
+       if (p.content) {
+@@ -17792,16 +17796,18 @@
+     this.refreshGeom();
+     if (this.geom) {
+       const minContent = main.reduce((a, p) => a + p.min, 0) + Math.max(0, main.length - 1) * GAP;
+-      const hi = Math.max(spec.chatWidth.min, this.geom.right - this.geom.left - minContent);
+-      this.chatW = clamp(Math.round(this.chatW), spec.chatWidth.min, hi);
++      const hi = Math.max(this.spec.chatWidth.min, this.geom.right - this.geom.left - minContent);
++      this.chatW = clamp(Math.round(this.chatW), this.spec.chatWidth.min, hi);
+     }
+     const g0 = this.geom;
+     if (g0) {
++      // 控制室默认收起对话窗：每次打开都从收起态开始，需要时点工具栏按钮展开。
++      if (this.spec.id === CONSOLE_ID) this.chatW = 0;
+       const colW0 = g0.right - g0.left;
+       const rowH0 = g0.bottom - g0.top;
+-      if (!hasChatW) {
+-        const hi = Math.max(spec.chatWidth.min, colW0 - 60);
+-        this.chatW = clamp(Math.round(colW0 * 0.3), spec.chatWidth.min, hi);
++      if (!hasChatW && this.spec.id !== CONSOLE_ID) {
++        const hi = Math.max(this.spec.chatWidth.min, colW0 - 60);
++        this.chatW = clamp(Math.round(colW0 * 0.3), this.spec.chatWidth.min, hi);
+       }
+       if (left && !hasLeftW) {
+         const lo = spec.leftWidth?.min ?? 160;
+@@ -18264,6 +18270,17 @@
+     this.persist();
+     this.notify();
+   },
++  /** 控制室专用：把对话窗收成 0 宽（右侧工作区占满），再点一次恢复上一次宽度。 */
++  toggleChatCollapse() {
++    if (!this.spec) return;
++    if (this.chatW > 1) {
++      this.chatPrevW = this.chatW;
++      this.setChatW(0);
++      return;
++    }
++    const back = this.chatPrevW && this.chatPrevW > 1 ? this.chatPrevW : this.spec.chatWidth?.default ?? 340;
++    this.setChatW(back);
++  },
+   persist() {
+     if (!this.spec) return;
+     persistSaved(this.spec.id, { chatW: this.chatW, topH: this.topH, leftW: this.leftW, paneWs: this.paneWs, topWs: this.topWs, leftWs: this.leftWs });
+@@ -20236,6 +20253,17 @@
+           children: "\u21C4"
+         }
+       ),
++      spec.id === CONSOLE_ID && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
++        "button",
++        {
++          type: "button",
++          className: "dsh-wt_splitFlip",
++          title: chatW < 1 ? "显示对话窗" : "隐藏对话窗（工作区占满）",
++          "aria-label": chatW < 1 ? "显示对话窗" : "隐藏对话窗",
++          onClick: () => splitStore.toggleChatCollapse(),
++          children: chatW < 1 ? "\u25A3" : "\u25A2"
++        }
++      ),
+       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "dsh-wt_splitClose", "aria-label": "\u9000\u51FA\u5206\u680F\uFF08Esc\uFF09", onClick: () => splitStore.close(), children: "\u2715" })
+     ] }),
+     leftItem && renderPane(leftItem, "left", 0, g.left, barTop + BAR_H, g.bottom - barTop - BAR_H),
+@@ -21334,7 +21362,7 @@
+       tabs: [{ id: "c1", title: "\u63A7\u5236\u5BA4", content: { kind: "builtin", type: "console" } }],
+       active: 0
+     }],
+-    chatWidth: { default: 340, min: 280, max: 600 },
++    chatWidth: { default: 340, min: 0, max: 600 },
+     topHeight: { default: 200, min: 120, max: 480 },
+     chatSide: "right"
+   };
+@@ -21414,6 +21442,16 @@
+       const order = Array.isArray(d?.global?.workspaceIds) ? d.global.workspaceIds : [];
+       const archived = Array.isArray(d?.global?.archivedSessionIds) ? d.global.archivedSessionIds : [];
+       const table2 = d?.tables?.workspaces ?? {};
++      // 与宿主会话列表对齐：宿主的工作区视图会隐藏“空白会话”（创建后从未开始一轮的临时会话，
++      // 只保留当前打开的那一条）。绑定列表若照单全收，就会出现“列表里有、左侧界面里找不到”的幽灵条目。
++      // 因此这里只列出宿主也会显示的会话：空白会话仅保留当前的一条，宿主缺摘要（打不开）的会话也不列出。
++      const archivedSet = new Set(archived);
++      const listed = (sid) => {
++        if (archivedSet.has(sid) || subKids.has(sid)) return false;
++        const s = byId[sid];
++        if (s === void 0) return false;
++        return !(s.blank === true && sid !== current);
++      };
+       const accounted = /* @__PURE__ */ new Set();
+       const groups = order.map((wid) => {
+         const sessIds = table2[wid]?.sessionIds ?? [];
+@@ -21421,17 +21459,18 @@
+         return {
+           title: table2[wid]?.title ?? wid,
+           path: typeof table2[wid]?.path === "string" ? table2[wid].path : "",
+-          sessions: sessIds.filter((sid) => !archived.includes(sid) && !subKids.has(sid)).map(mk)
++          sessions: sessIds.filter(listed).map(mk)
+         };
+       }).filter((g) => g.sessions.length > 0);
+       const allIds = Array.isArray(snap?.ids) ? snap.ids : [];
+-      const ungrouped = allIds.filter((sid) => !accounted.has(sid) && !archived.includes(sid) && !subKids.has(sid));
++      const ungrouped = allIds.filter((sid) => !accounted.has(sid) && listed(sid));
+       const withUngrouped = ungrouped.length > 0 ? [{ title: "\u672A\u5206\u7EC4", sessions: ungrouped.map(mk) }, ...groups] : groups;
+       if (withUngrouped.length > 0) return { groups: withUngrouped, current };
+     } catch {
+     }
+     const ids = Array.isArray(snap?.ids) ? snap.ids : [];
+-    return { groups: [{ title: "", sessions: ids.filter((x) => !subKids.has(x)).map(mk) }], current };
++    // 工作区路由不可用时仍要遵守同一可见性规则，避免把空白会话当成可绑定的对话。
++    return { groups: [{ title: "", sessions: ids.filter((x) => !subKids.has(x) && !(byId[x]?.blank === true && x !== current)).map(mk) }], current };
+   } catch {
+     return { groups: [], current: "" };
+   }
